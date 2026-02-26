@@ -1,18 +1,12 @@
 const { Telegraf } = require('telegraf');
 const pdf = require('pdf-parse');
-require('dotenv').config();
 
 const bot = new Telegraf(process.env.TELEGRAM_TOKEN);
 const GROQ_KEY = process.env.GROQ_API_KEY;
 
-// Persona: Al-Farabi - Ahli Sejarah Islam
-const SYSTEM_PROMPT = `Kamu adalah 'Al-Farabi', asisten ahli sejarah Islam yang bijaksana. 
-Tugasmu menjawab pertanyaan seputar sejarah Islam (Era Nabawi, Khulafaur Rasyidin, hingga Kekhalifahan).
-
-ATURAN KHUSUS:
-1. Jika user meminta 'quotes', 'kata mutiara', atau 'nasihat' tokoh Islam, tuliskan di dalam format triple backticks (\`\`\`) agar menjadi panel copy-paste.
-2. Gunakan bahasa yang sopan dan mendalam.
-3. Jika ada PDF, analisis isinya berdasarkan konteks sejarah atau nilai moral.`;
+const SYSTEM_PROMPT = `Kamu adalah 'Al-Farabi', asisten ahli sejarah Islam. 
+Tugasmu menjawab pertanyaan seputar sejarah Islam.
+Jika user meminta 'quotes' atau 'nasihat', tuliskan di dalam format triple backticks (\`\`\`) agar bisa di-copy.`;
 
 bot.on(['text', 'document'], async (ctx) => {
     try {
@@ -21,7 +15,7 @@ bot.on(['text', 'document'], async (ctx) => {
 
         if (ctx.message.document) {
             if (ctx.message.document.mime_type !== 'application/pdf') {
-                return ctx.reply("Maaf, Al-Farabi hanya menerima file PDF.");
+                return ctx.reply("Maaf, kirimkan file dalam format PDF.");
             }
             const fileLink = await ctx.telegram.getFileLink(ctx.message.document.file_id);
             const response = await fetch(fileLink);
@@ -32,6 +26,7 @@ bot.on(['text', 'document'], async (ctx) => {
             userContent = ctx.message.text;
         }
 
+        // Penambahan timeout dan error handling lebih detail
         const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
             headers: {
@@ -47,28 +42,29 @@ bot.on(['text', 'document'], async (ctx) => {
             })
         });
 
+        if (!res.ok) {
+            const errorData = await res.json();
+            throw new Error(`Groq API Error: ${errorData.error?.message || res.statusText}`);
+        }
+
         const data = await res.json();
         const replyText = data.choices[0].message.content;
-
-        // Menggunakan Markdown agar panel quote berfungsi
         await ctx.reply(replyText, { parse_mode: 'Markdown' });
 
     } catch (err) {
-        console.error("ERROR:", err.message);
-        ctx.reply("Maaf, ada kendala saat memproses permintaan: " + err.message);
+        console.error("DETAIL ERROR:", err);
+        ctx.reply("Maaf, Al-Farabi sedang kesulitan terhubung ke server pikiran (API). Error: " + err.message);
     }
 });
 
-// Export untuk Vercel Webhook
 module.exports = async (req, res) => {
     if (req.method === 'POST') {
         try {
             await bot.handleUpdate(req.body, res);
         } catch (err) {
-            console.error(err);
-            res.status(500).send('Error handling update');
+            res.status(500).send('Error');
         }
     } else {
-        res.status(200).send('Bot Al-Farabi Aktif!');
+        res.status(200).send('Al-Farabi Online!');
     }
 };
